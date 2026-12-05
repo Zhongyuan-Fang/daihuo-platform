@@ -380,6 +380,70 @@ let selectedDraft = null;
   } catch { /* 忽略，用默认 */ }
 })();
 
+// ============ 一句话直出：自动拆参数 → 生成完整稿件 ============
+async function runAsk(text, btn) {
+  const t = (text || '').trim();
+  if (!t) return alert('先说一句话，比如：帮石头H7写一篇有猫家庭的测评');
+
+  const parsedBox = document.getElementById('askParsed');
+  parsedBox.classList.remove('hidden');
+  parsedBox.innerHTML = '<span class="ask-loading">正在理解你的需求…</span>';
+
+  await withLoading(btn, async () => {
+    try {
+      const data = await api('/api/content/ask', { method: 'POST', body: { text: t } });
+      if (!data.ok) throw new Error(data.error || '解析失败');
+
+      const p = data.parsed || {};
+      parsedBox.innerHTML = `
+        <div class="ask-tags">
+          <span class="ask-tag"><b>商品</b>${esc(p.product || '—')}</span>
+          <span class="ask-tag"><b>价格</b>${esc(p.price || '未提')}</span>
+          <span class="ask-tag"><b>人群</b>${esc(p.audience || '大众')}</span>
+          <span class="ask-tag"><b>风格</b>${esc(p.persona || '理性测评')}</span>
+          <span class="ask-tag"><b>角度</b>${esc(p.angle || '清单推荐')}</span>
+          ${p.source === 'llm' ? '<span class="ask-tag ask-tag-ai">AI 识别</span>' : ''}
+        </div>`;
+
+      // 顺手把拆出来的结果回填到下面的表单，用户想微调可以直接改
+      document.getElementById('cProduct').value = p.product || '';
+      document.getElementById('cPrice').value = p.price || '';
+      document.getElementById('cParams').value = p.params || '';
+      document.getElementById('cCompetitors').value = p.competitors || '';
+      document.getElementById('cAudience').value = p.audience || '';
+      document.getElementById('cAngle').value = p.angle || '';
+      if (p.persona) {
+        const sel = document.getElementById('cPersona');
+        if ([...sel.options].some(o => o.value === p.persona)) sel.value = p.persona;
+      }
+
+      renderContent(data);
+      document.getElementById('cResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      parsedBox.innerHTML = `<span class="notice notice-error">${esc(err.message)}</span>`;
+    }
+  });
+}
+
+document.getElementById('askBtn').addEventListener('click', (e) => {
+  runAsk(document.getElementById('askText').value, e.target);
+});
+
+document.getElementById('askText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    runAsk(e.target.value, document.getElementById('askBtn'));
+  }
+});
+
+document.querySelectorAll('.chip[data-example]').forEach(chip => {
+  chip.addEventListener('click', () => {
+    const txt = chip.dataset.example;
+    document.getElementById('askText').value = txt;
+    runAsk(txt, document.getElementById('askBtn'));
+  });
+});
+
 document.getElementById('cDemo').addEventListener('click', () => {
   document.getElementById('cProduct').value = '石头H7 无线吸尘器';
   document.getElementById('cPrice').value = '2699';
@@ -391,7 +455,7 @@ document.getElementById('cDemo').addEventListener('click', () => {
 
 document.getElementById('cBtn').addEventListener('click', async (e) => {
   const product = document.getElementById('cProduct').value.trim();
-  if (!product) return alert('商品名必填');
+  if (!product) return alert('商品名必填，或者直接用上面的「一句话直出」');
 
   await withLoading(e.target, async () => {
     try {
@@ -419,12 +483,26 @@ function renderContent(data) {
   const r = data.result;
   const el = document.getElementById('cResult');
 
-  const compliance = data.compliance_passed
-    ? ''
-    : `<div class="notice notice-warn">
-         ⚠️ 检测到极限词或医疗宣称，发布前必须改写：
-         ${(r.compliance?.warnings || []).map(w => esc(typeof w === 'string' ? w : w.text || '')).join('；')}
+  let compliance = '';
+  if (data.auto_fixed) {
+    compliance += `<div class="notice notice-info">
+        ✨ 已自动改写 ${data.auto_fixed} 轮，消除了极限词，可以直接用。
+      </div>`;
+  }
+  if (data.notice && !data.auto_fixed) {
+    compliance += `<div class="notice notice-info">${esc(data.notice)}</div>`;
+  }
+  if (!data.compliance_passed) {
+    compliance += `<div class="notice notice-warn">
+         ⚠️ 仍有极限词需人工确认：
+         ${(r.compliance?.warnings || []).map(w => esc(typeof w === 'string' ? w : w.word || w.text || '')).join('；')}
        </div>`;
+  }
+  if (r.unverified_numbers && r.unverified_numbers.length) {
+    compliance += `<div class="notice notice-warn">
+         🔍 正文含未核实参数：${r.unverified_numbers.map(esc).join('、')}，发布前请到官方页面核对。
+       </div>`;
+  }
 
   const candidates = (r.candidates || []).map(c => `
     <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f7f2ef;">

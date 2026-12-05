@@ -18,6 +18,7 @@
   python3 engine.py content  --product "石头H7" --price 2699 --params p.txt --competitors c.txt --persona 理性测评
   python3 engine.py comment  --input comments.txt --product "石头H7" --price 2699
   python3 engine.py diagnose --input stats.txt
+  python3 engine.py ask      "帮石头H7写一篇有猫家庭的测评"
   python3 engine.py demo
 
 所有子命令输出 JSON 到 stdout，便于程序化消费。
@@ -525,9 +526,14 @@ def generate_content(product, price="", params="", competitors="",
 
     body.append("## 真实优缺点\n")
     body.append("**优点**")
-    for p in plist[:3]:
-        k = re.split(r"[:：]", p)[0].strip()
-        body.append(f"- {k} 这一项在同价位里不算落后，日常够用")
+    if plist:
+        for p in plist[:3]:
+            k = re.split(r"[:：]", p)[0].strip()
+            body.append(f"- {k} 这一项在同价位里不算落后，日常够用")
+    else:
+        # 只有商品名、没给参数时，用品类常识兜底，不能留空
+        for line in category_commons(product):
+            body.append(f"- {line}")
     body.append("\n**缺点**")
     body.append("- 不是这个价位段里参数最高的，追求极限参数的人会觉得不够")
     body.append("- 配件生态没有头部品牌齐全，后续扩展要看官方")
@@ -879,6 +885,181 @@ DEMO = {
 # CLI
 # ============================================================
 
+# ============================================================
+# 一句话直出：从自然语言里拆出参数，串起完整流水线
+# ============================================================
+
+# 人群线索：命中就把这几个字当受众
+AUDIENCE_HINTS = [
+    "有猫家庭", "养猫家庭", "有狗家庭", "养狗家庭", "宠物家庭",
+    "有娃家庭", "母婴家庭", "租房", "学生党", "上班族", "上班",
+    "小户型", "大户型", "老人", "孕妇", "健身", "开车", "车主",
+]
+
+# 人设线索
+PERSONA_HINTS = [
+    ("犀利避坑", ["避坑", "别买", "劝退", "踩坑", "缺点"]),
+    ("专业拆解", ["拆解", "参数", "原理", "技术"]),
+    ("理性测评", ["测评", "评测", "实测", "客观", "理性"]),
+    ("亲和种草", ["种草", "分享", "推荐", "日常", "亲测"]),
+]
+
+# 价格：¥2699 / 2699元 / 2000-3000 档
+PRICE_RE = [
+    r"[¥￥]\s*(\d{2,6})",
+    r"(\d{2,6})\s*(?:元|块)",
+    r"(\d{2,6})\s*[-~到]\s*(\d{2,6})\s*(?:元|价位|档)",
+]
+
+# 从指令里剥掉的"意图词"，长词优先删，避免"参数拆解"被"拆解"打散
+ASK_STOPWORDS = [
+    "帮我给", "帮我", "帮忙", "给我", "请", "麻烦", "为", "给",
+    "写一篇", "写个", "来一篇", "出一篇", "生成", "写", "出",
+    "一篇", "测评", "评测", "实测", "种草", "文案", "内容", "带货",
+    "参数拆解", "拆解", "避坑指南", "避坑", "选购指南", "种草分享",
+    "关于", "针对于", "对于", "面向", "适合", "针对",
+    "的", "文章", "图片", "，", ",", "。", "元", "块",
+]
+
+
+def parse_ask(text):
+    """从一句中文指令里提取 商品/价格/人群/人设/角度。"""
+    text = (text or "").strip()
+    product, price, audience, persona, angle = "", "", "大众消费者", "理性测评", "清单推荐"
+
+    # 价格
+    for pat in PRICE_RE:
+        m = re.search(pat, text)
+        if m:
+            price = m.group(0)
+            break
+
+    # 人群
+    for h in AUDIENCE_HINTS:
+        if h in text:
+            audience = h
+            break
+
+    # 人设
+    for name, kws in PERSONA_HINTS:
+        if any(k in text for k in kws):
+            persona = name
+            break
+
+    # 角度
+    if any(k in text for k in ["对比", "横评", "区别"]):
+        angle = "多品牌横评"
+    elif any(k in text for k in ["避坑", "别买", "劝退"]):
+        angle = "避坑指南"
+    elif any(k in text for k in ["怎么选", "选购", "哪个"]):
+        angle = "选购指南"
+
+    # 商品：去掉指令性词语后的核心名词短语
+    cleaned = text
+    # 价格区间要先处理，避免被数字规则拆碎
+    cleaned = re.sub(r"(\d{2,6})\s*[-~到]\s*(\d{2,6})\s*(?:元|价位|档)", " ", cleaned)
+    cleaned = re.sub(r"[¥￥]?\s*\d{2,6}\s*(?:元|块)?", " ", cleaned)
+    # 关键：按"最长的先删"排序，否则"参数拆解"会先被"拆解"打散
+    for w in sorted(ASK_STOPWORDS, key=len, reverse=True):
+        cleaned = cleaned.replace(w, " ")
+    # 商品名通常紧跟在"写/生成"后面，取剩余最长片段
+    parts = [p.strip() for p in re.split(r"\s+", cleaned) if len(p.strip()) >= 2]
+    if parts:
+        product = max(parts, key=len)
+    if not product:
+        product = text[:20] or "这款商品"
+
+    # 型号补全：H7 / V15 / T20 这类型号常被空格切开，回原文找回来
+    if re.search(r"[A-Za-z]\d*$", product) and product[-1].isalpha():
+        m = re.search(re.escape(product) + r"\s*(\d+)", text)
+        if m:
+            product = product + m.group(1)
+
+    return {
+        "product": product,
+        "price": price,
+        "audience": audience,
+        "persona": persona,
+        "angle": angle,
+    }
+
+
+def category_commons(product):
+    """没给参数时，按品类常识给 3 条优点，避免正文出现空白段落。"""
+    p = product or ""
+    table = [
+        (("吸尘器", "除尘", "扫帚", "戴森", "追觅", "石头", "米家"), [
+            "核心看吸力和续航，日常硬地板的差异没有标称数字那么大",
+            "重量决定你愿不愿意天天拿起来用，1.6kg 以内明显更省力",
+            "尘杯容量影响倒灰频率，0.5L 以上基本够一套房",
+        ]),
+        (("洗地机", "拖地"), [
+            "干湿垃圾一次搞定，比「扫完再拖」省一半时间",
+            "自清洁烘干是刚需，否则滚刷发臭是通病",
+            "重量和回拉助力决定老人能不能用",
+        ]),
+        (("除螨仪", "除螨"), [
+            "拍打频率比吸力更影响实际效果",
+            "有线款吸力稳定，无线款胜在方便",
+            "紫外灯只是辅助，别把它当主要卖点",
+        ]),
+        (("扫地机器人", "扫地机", "科沃斯", "云鲸"), [
+            "导航方案决定会不会乱撞，激光导航是底线",
+            "自清洁基站省事，但也要定期手洗基站",
+            "越障能力和地毯识别影响实际覆盖率",
+        ]),
+        (("耳机", "耳机"), [
+            "佩戴舒适度比参数更影响你每天用不用",
+            "降噪看实际场景，通勤和办公室需求不一样",
+            "续航要区分「开降噪」和「关降噪」两个数字",
+        ]),
+        (("护肤", "精华", "面霜"), [
+            "成分浓度和配方体系比单一成分名更重要",
+            "先小面积试用，敏感肌尤其要耐心",
+            "功效型产品需要连续使用才有参考价值",
+        ]),
+    ]
+    for keys, lines in table:
+        if any(k in p for k in keys):
+            return lines
+    return [
+        "同价位里核心功能不会拉开明显差距，选你更在意的那个点",
+        "售后和配件供应，长期看比首购价格更影响体验",
+        "先明确每周真实会用的场景，再决定要不要为多余功能付钱",
+    ]
+
+
+def run_ask(text):
+    """一句话 → 完整流水线：拆参数 → 意向 → 选品 → 内容 → 合规。"""
+    p = parse_ask(text)
+    out = {"input": text, "parsed": p}
+
+    # 用商品名反推几个可能的搜索词，做意向识别
+    queries = "\n".join([
+        f"{p['product']} 哪个牌子好",
+        f"{p['product']} 怎么选",
+        p["product"],
+    ])
+    try:
+        out["1_intent"] = analyze_queries(queries)
+    except Exception as e:
+        out["1_intent"] = {"error": str(e)}
+
+    try:
+        out["4_content"] = generate_content(
+            p["product"], p["price"], "", "", p["persona"], p["audience"], p["angle"]
+        )
+    except Exception as e:
+        out["4_content"] = {"error": str(e)}
+
+    content = out.get("4_content") or {}
+    body = content.get("body") or ""
+    out["6_compliance"] = check_compliance(body) if body else {
+        "passed": None, "warnings": []}
+
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description="带货 Agent 六能力引擎")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -916,6 +1097,9 @@ def main():
 
     sub.add_parser("demo", help="用内置样例跑通全部六个能力")
 
+    p7 = sub.add_parser("ask", help="一句话直出：自动拆参数并串起完整流水线")
+    p7.add_argument("text", nargs="+", help='例如 "帮石头H7写一篇有猫家庭的测评"')
+
     args = ap.parse_args()
 
     if args.cmd == "intent":
@@ -935,6 +1119,8 @@ def main():
         out = batch_comments(read_text(args.input), args.product, args.price)
     elif args.cmd == "diagnose":
         out = diagnose(read_text(args.input))
+    elif args.cmd == "ask":
+        out = run_ask(" ".join(args.text))
     else:  # demo
         out = {
             "1_intent": analyze_queries(DEMO["queries"]),

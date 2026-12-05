@@ -79,8 +79,10 @@ def generate(payload: ContentIn, user_id: Optional[int] = Depends(current_user))
         "draft_id": draft_id,
         "warning": (
             None if passed
-            else "⚠️ 检测到极限词或医疗宣称，发布前必须改写。看 compliance.warnings"
+            else "⚠️ 自动改写后仍有极限词，发布前请人工确认。看 compliance.warnings"
         ),
+        "notice": result.get("notice"),
+        "auto_fixed": result.get("auto_fixed", 0),
     }
 
 
@@ -88,6 +90,42 @@ def generate(payload: ContentIn, user_id: Optional[int] = Depends(current_user))
 def personas() -> dict:
     """可选的写作人设。前端用来渲染下拉框。"""
     return {"personas": list(engine.STYLE_MAP.keys())}
+
+
+class AskIn(BaseModel):
+    text: str
+
+
+@router.post("/ask")
+def ask(payload: AskIn, user_id: Optional[int] = Depends(current_user)) -> dict:
+    """一句话直出：自然语言 → 自动拆参数 → 生成完整带货内容。
+
+    和 /generate 的区别：
+    /generate 要求前端把商品、参数、人群都填好；
+    /ask 允许用户只写一句「帮我给石头H7写篇有猫家庭的测评」，其余靠 AI 推断。
+    """
+    text = (payload.text or "").strip()
+    if not text:
+        return {"ok": False, "error": "请先说一句话，比如：帮石头H7写一篇有猫家庭的测评"}
+
+    parsed = content_llm.parse_instruction(text)
+    result = content_llm.generate(
+        parsed["product"], parsed["price"], parsed.get("params", ""),
+        parsed.get("competitors", ""), parsed["persona"],
+        parsed["audience"], parsed["angle"],
+    )
+    compliance = result.get("compliance", {})
+
+    log_activity(user_id, "content", f"{parsed['product']} · 一句话直出")
+
+    return {
+        "ok": True,
+        "parsed": parsed,
+        "result": result,
+        "compliance_passed": compliance.get("passed", True),
+        "auto_fixed": result.get("auto_fixed", 0),
+        "notice": parsed.get("notice") or result.get("notice"),
+    }
 
 
 class CommentIn(BaseModel):
