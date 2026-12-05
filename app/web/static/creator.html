@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工作台 · 带货 Agent</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="shell">
+  <!-- 左侧导航 -->
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-dot"></span> 带货 Agent</div>
+
+    <div class="nav-group-label">找品</div>
+    <button class="nav-item" data-page="intent"><span class="ico">🔍</span> 搜索词分析</button>
+    <button class="nav-item" data-page="hot"><span class="ico">🔥</span> 商品打分</button>
+    <button class="nav-item" data-page="select"><span class="ico">🎯</span> 选品决策</button>
+
+    <div class="nav-group-label">做内容</div>
+    <button class="nav-item" data-page="content"><span class="ico">✍️</span> 生成测评稿</button>
+    <button class="nav-item" data-page="comment"><span class="ico">💬</span> 评论回复</button>
+
+    <div class="nav-group-label">看效果</div>
+    <button class="nav-item" data-page="data"><span class="ico">📊</span> 我的数据</button>
+
+    <div class="sidebar-footer">
+      <div class="who">
+        <div class="avatar" id="userAvatar">?</div>
+        <div style="min-width:0;">
+          <div class="who-name" id="userLine">—</div>
+          <div class="who-sub">创作者</div>
+        </div>
+      </div>
+      <button class="nav-item" id="logoutBtn">
+        <span class="ico">↩</span> 退出登录
+      </button>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <!-- ========== 搜索词分析 ========== -->
+    <section id="page-intent" class="page hidden">
+      <div class="page-head">
+        <h2>搜索词分析</h2>
+        <p>贴一批搜索词，看哪些是真想买的人搜的，该从什么角度写内容。</p>
+      </div>
+
+      <div class="card">
+        <h3>输入搜索词 <span class="hint">每行一个</span></h3>
+        <div class="field">
+          <textarea id="intentInput" placeholder="无线吸尘器哪个牌子好
+戴森V15和追觅V16对比
+宠物毛多家里怎么清理"></textarea>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" id="intentBtn">开始分析</button>
+          <button class="btn btn-ghost" id="intentDemo">填示例</button>
+        </div>
+      </div>
+
+      <div id="intentResult"></div>
+    </section>
+
+    <!-- ========== 热品趋势 ========== -->
+    <section id="page-hot" class="page hidden">
+      <div class="page-head">
+        <h2>热品趋势</h2>
+        <p>输入一个品类种子词，抓取近期电商搜索热需求；也可以手动给商品清单打分。</p>
+      </div>
+
+      <div class="row">
+        <div class="col" style="flex:1;">
+          <div class="card">
+            <h3>热需求抓取 <span class="hint">从淘宝搜索建议抓实时热词</span></h3>
+            <div class="field">
+              <label>种子词</label>
+              <input id="hotSeed" type="text" placeholder="例如：吸尘器、除螨仪、洗地机" value="吸尘器">
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" id="hotSuggestBtn">抓取热需求</button>
+            </div>
+          </div>
+          <div id="hotSuggestResult"></div>
+        </div>
+
+        <div class="col" style="flex:1;">
+          <div class="card">
+            <h3>商品打分 <span class="hint">每行一个，需含价格、月销、佣金率</span></h3>
+            <div class="field">
+              <textarea id="hotInput" class="code" placeholder="戴森V15 ¥4299 月销3200 佣金12%
+石头H7,2699,8900,18
+小米米家2 | 899 | 21000件 | 8%"></textarea>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" id="hotBtn">开始打分</button>
+              <button class="btn btn-ghost" id="hotDemo">填示例</button>
+            </div>
+          </div>
+          <div id="hotResult"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 选品决策 ========== -->
+    <section id="page-select" class="page hidden">
+      <div class="page-head">
+        <h2>选品决策</h2>
+        <p>结合搜索需求和商品供给，算出该带哪几个、排第几、为什么。</p>
+      </div>
+
+      <div class="card">
+        <h3>需求与供给</h3>
+        <div class="row">
+          <div class="field">
+            <label>搜索词</label>
+            <textarea id="selQueries" style="min-height: 90px;" placeholder="每行一个"></textarea>
+          </div>
+          <div class="field">
+            <label>商品清单</label>
+            <textarea id="selProducts" class="code" style="min-height: 90px;"></textarea>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>目标人群</label>
+            <input type="text" id="selAudience" value="有娃家庭">
+          </div>
+          <div class="field">
+            <label>价格区间</label>
+            <input type="text" id="selBudget" value="1000-3500">
+          </div>
+          <div class="field">
+            <label>最低佣金率 %</label>
+            <input type="number" id="selRate" value="15" min="0" max="100">
+          </div>
+        </div>
+        <button class="btn btn-primary" id="selBtn">开始选品</button>
+      </div>
+
+      <div id="selResult"></div>
+    </section>
+
+    <!-- ========== 生成测评稿 ========== -->
+    <section id="page-content" class="page hidden">
+      <div class="page-head">
+        <h2>生成测评稿</h2>
+        <p>填商品和参数，生成一篇结构完整的测评。合规问题会自动标出来。</p>
+      </div>
+
+      <div class="card">
+        <h3>商品信息</h3>
+        <div class="row">
+          <div class="field">
+            <label>商品名 *</label>
+            <input type="text" id="cProduct" placeholder="石头H7 无线吸尘器">
+          </div>
+          <div class="field">
+            <label>价格</label>
+            <input type="text" id="cPrice" placeholder="2699">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>关键参数 <span style="color:#94a3b8;">每行「参数名:数值」</span></label>
+            <textarea id="cParams" class="code" style="min-height:80px;" placeholder="吸力:150AW
+续航:70分钟
+重量:1.6kg"></textarea>
+          </div>
+          <div class="field">
+            <label>竞品 <span style="color:#94a3b8;">每行一个</span></label>
+            <textarea id="cCompetitors" class="code" style="min-height:80px;" placeholder="戴森V15 ¥4299
+小米米家 ¥899"></textarea>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>写作人设</label>
+            <select id="cPersona"></select>
+          </div>
+          <div class="field">
+            <label>目标人群</label>
+            <input type="text" id="cAudience" value="有娃家庭">
+          </div>
+          <div class="field">
+            <label>内容角度</label>
+            <input type="text" id="cAngle" value="多品牌横评 + 参数表">
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" id="cBtn">生成</button>
+          <button class="btn btn-ghost" id="cDemo">填示例</button>
+        </div>
+      </div>
+
+      <div id="cResult"></div>
+    </section>
+
+    <!-- ========== 评论回复 ========== -->
+    <section id="page-comment" class="page hidden">
+      <div class="page-head">
+        <h2>评论回复</h2>
+        <p>贴评论区原文，自动分类并给出回复话术。需要转人工的会单独标出来。</p>
+      </div>
+
+      <div class="card">
+        <h3>评论内容 <span class="hint">每行一条</span></h3>
+        <div class="row">
+          <div class="field">
+            <label>商品名</label>
+            <input type="text" id="cmProduct" placeholder="石头H7 无线吸尘器">
+          </div>
+          <div class="field">
+            <label>价格</label>
+            <input type="text" id="cmPrice" placeholder="¥2699">
+          </div>
+        </div>
+        <div class="field">
+          <textarea id="cmInput" placeholder="这个多少钱
+比戴森好吗
+我家有猫能用吗
+已拍
+智商税吧"></textarea>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" id="cmBtn">分析并生成回复</button>
+          <button class="btn btn-ghost" id="cmDemo">填示例</button>
+        </div>
+      </div>
+
+      <div id="cmResult"></div>
+    </section>
+
+    <!-- ========== 我的数据 ========== -->
+    <section id="page-data" class="page hidden">
+      <div class="page-head">
+        <h2>我的数据</h2>
+        <p>录入口播数据，看整体表现和优化建议。（自动同步平台接口需企业资质，当前为手动录入）</p>
+      </div>
+
+      <div class="card">
+        <h3>录入数据 <span class="hint">从平台后台导出后粘贴，格式：标题,阅读,点击,订单,佣金</span></h3>
+        <div class="row">
+          <div class="field" style="max-width:200px;">
+            <label>数据日期</label>
+            <input type="date" id="dataDay">
+          </div>
+          <div class="field" style="flex:2;">
+            <label>&nbsp;</label>
+            <div class="tip-inline">
+              同一天重复粘贴会<b>覆盖</b>那天的数据，不会累加。
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <textarea id="dataInput" class="code" placeholder="吸尘器横评,12000,940,52,138000
+宠物毛清洁实测,8500,710,61,164000"></textarea>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" id="dataPreviewBtn">检查一下</button>
+          <button class="btn btn-ghost" id="dataDemo" style="margin-left:8px;">填示例</button>
+        </div>
+      </div>
+
+      <!-- 预览区：确认后才真正保存 -->
+      <div id="dataPreview"></div>
+
+      <div id="dataResult"></div>
+
+      <div id="dataHistory"></div>
+    </section>
+
+
+  </main>
+</div>
+
+<script src="/common.js"></script>
+<script src="/creator.js"></script>
+</body>
+</html>

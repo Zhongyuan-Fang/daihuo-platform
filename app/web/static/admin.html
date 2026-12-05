@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>运营后台 · 带货 Agent</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- 登录闸门 -->
+<div id="gate" class="login-wrap">
+  <div class="login-card">
+    <div class="login-badge">🔐</div>
+    <h1>运营后台</h1>
+    <p class="sub">只有你能进。这里看的是生意，不是单个账号。</p>
+    <div id="gateNotice" class="notice hidden"></div>
+    <div class="field">
+      <label for="pwd">管理员密码</label>
+      <input type="password" id="pwd" placeholder="输入密码">
+    </div>
+    <button class="btn btn-primary btn-full" id="gateBtn">进入</button>
+  </div>
+</div>
+
+<!-- 主界面 -->
+<div class="shell hidden" id="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-dot"></span> 运营后台</div>
+
+    <div class="nav-group-label">生意</div>
+    <button class="nav-item" data-page="overview"><span class="ico">📈</span> 总览</button>
+    <button class="nav-item" data-page="users"><span class="ico">👥</span> 用户明细</button>
+
+    <div class="nav-group-label">内容</div>
+    <button class="nav-item" data-page="contents"><span class="ico">📄</span> 内容明细</button>
+    <button class="nav-item" data-page="activity"><span class="ico">🕘</span> 操作流水</button>
+
+    <div class="nav-group-label">诊断</div>
+    <button class="nav-item" data-page="diagnose"><span class="ico">🔬</span> 全局归因</button>
+
+    <div class="sidebar-footer">
+      <button class="nav-item" id="logoutBtn">
+        <span class="ico">↩</span> 退出
+      </button>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <section id="page-overview" class="page hidden">
+      <div class="page-head">
+        <h2>总览</h2>
+        <p>你的生意整体长什么样：多少人在用、产出多少、哪个功能最受欢迎。</p>
+      </div>
+      <div id="ovBody"><div class="loading">加载中…</div></div>
+    </section>
+
+    <section id="page-users" class="page hidden">
+      <div class="page-head">
+        <h2>用户明细</h2>
+        <p>谁在用、用了多少、给你带来多少佣金。</p>
+      </div>
+      <div id="usersBody"><div class="loading">加载中…</div></div>
+    </section>
+
+    <section id="page-contents" class="page hidden">
+      <div class="page-head">
+        <h2>内容明细</h2>
+        <p>所有用户生成的稿件，以及它们各自的表现。</p>
+      </div>
+      <div id="contentsBody"><div class="loading">加载中…</div></div>
+    </section>
+
+    <section id="page-activity" class="page hidden">
+      <div class="page-head">
+        <h2>操作流水</h2>
+        <p>谁在什么时候用了什么功能。用来判断哪块功能真的有人用。</p>
+      </div>
+      <div id="activityBody"><div class="loading">加载中…</div></div>
+    </section>
+
+    <section id="page-diagnose" class="page hidden">
+      <div class="page-head">
+        <h2>全局归因</h2>
+        <p>把所有用户的数据汇总起来看瓶颈。这是生意层面的诊断，不是单个用户视角。</p>
+      </div>
+      <div id="diagnoseBody"><div class="loading">加载中…</div></div>
+    </section>
+
+  </main>
+</div>
+
+<script src="/common.js"></script>
+<script src="/admin.js"></script>
+</body>
+</html>

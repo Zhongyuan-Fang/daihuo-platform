@@ -1,0 +1,21 @@
+# Render 部署配置
+# 用法：在 Render 上 New → Blueprint，连上仓库，它会自动读这个文件
+
+services:
+  - type: web
+    name: daihuo-platform
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEEPSEEK_API_KEY
+        sync: false          # 部署时在面板里手动填
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      # 免费版没有持久化磁盘，DB_PATH 指向项目内目录即可（重启会重置）
+      - key: DB_PATH
+        value: /opt/render/project/src/data/platform.db

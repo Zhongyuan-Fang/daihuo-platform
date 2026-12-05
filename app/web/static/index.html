@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · 带货 Agent 平台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="login-wrap">
+  <div class="login-card">
+    <div class="login-badge">⚡</div>
+    <h1>带货 Agent</h1>
+    <p class="sub">选品、写稿、评论区、归因诊断<br>一个人也能跑完整个带货闭环</p>
+
+    <div id="notice" class="notice hidden"></div>
+
+    <div class="field">
+      <label for="phone">手机号</label>
+      <input type="text" id="phone" placeholder="11 位手机号" maxlength="11" autocomplete="tel">
+    </div>
+
+    <div class="field">
+      <label for="code">验证码</label>
+      <div class="row">
+        <input type="text" id="code" placeholder="6 位验证码" maxlength="6"
+               style="flex: 2;" autocomplete="one-time-code">
+        <button class="btn btn-ghost" id="sendBtn" style="flex: 1;">获取验证码</button>
+      </div>
+    </div>
+
+    <button class="btn btn-primary btn-full" id="loginBtn" style="margin-top: 8px;">登录</button>
+
+    <p class="foot">
+      首次登录自动创建账号 · 演示号码 <code>13800000000</code><br>
+      当前为开发模式，验证码会直接显示在页面上
+    </p>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+const phoneEl = document.getElementById('phone');
+const codeEl  = document.getElementById('code');
+const sendBtn = document.getElementById('sendBtn');
+const loginBtn = document.getElementById('loginBtn');
+const notice = document.getElementById('notice');
+
+// 已经登录过就直接进工作台
+if (localStorage.getItem('user')) {
+  location.href = '/creator.html';
+}
+
+let cooldown = 0;
+let timer = null;
+
+sendBtn.addEventListener('click', async () => {
+  const phone = phoneEl.value.trim();
+  if (!/^1\d{10}$/.test(phone)) {
+    setNotice(notice, 'error', '请输入 11 位手机号');
+    return;
+  }
+  if (cooldown > 0) return;
+
+  try {
+    const data = await api('/api/auth/send-code', {
+      method: 'POST', body: { phone }
+    });
+
+    if (data.dev_code) {
+      setNotice(notice, 'info', `${data.notice}。本次验证码：${data.dev_code}`);
+      codeEl.value = data.dev_code;
+    } else {
+      setNotice(notice, 'ok', '验证码已发送，请查看短信');
+    }
+
+    cooldown = 60;
+    clearInterval(timer);
+    timer = setInterval(() => {
+      cooldown--;
+      if (cooldown <= 0) {
+        clearInterval(timer);
+        sendBtn.textContent = '获取验证码';
+        sendBtn.disabled = false;
+      } else {
+        sendBtn.textContent = `${cooldown}s 后重发`;
+      }
+    }, 1000);
+    sendBtn.textContent = '60s 后重发';
+    sendBtn.disabled = true;
+
+  } catch (e) {
+    setNotice(notice, 'error', e.message);
+  }
+});
+
+loginBtn.addEventListener('click', async () => {
+  const phone = phoneEl.value.trim();
+  const code = codeEl.value.trim();
+
+  if (!/^1\d{10}$/.test(phone)) return setNotice(notice, 'error', '请输入 11 位手机号');
+  if (!/^\d{6}$/.test(code)) return setNotice(notice, 'error', '请输入 6 位验证码');
+
+  await withLoading(loginBtn, async () => {
+    try {
+      const data = await api('/api/auth/verify', {
+        method: 'POST', body: { phone, code }
+      });
+      localStorage.setItem('user', JSON.stringify(data.user));
+      location.href = '/creator.html';
+    } catch (e) {
+      setNotice(notice, 'error', e.message);
+    }
+  });
+});
+
+codeEl.addEventListener('keydown', e => { if (e.key === 'Enter') loginBtn.click(); });
+phoneEl.addEventListener('keydown', e => { if (e.key === 'Enter') sendBtn.click(); });
+</script>
+</body>
+</html>

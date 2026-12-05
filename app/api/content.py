@@ -1,0 +1,113 @@
+"""④ 内容生成 + ⑤ 评论回复 —— 网页接口。
+
+生成稿子时会自动存一份草稿，绑到当前用户，
+这样后台的"内容明细"才能看到是谁生成的。
+
+【目前不强制登录】
+因为生成稿这件事不涉及隐私，没登录也能用。
+但没登录的话，稿子不会入库，后台也统计不到。
+这样设计是为了降低试用门槛——先让人体验到价值，再引导注册。
+"""
+
+from typing import Optional
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+
+from app.core import comment_llm, content_llm, db, engine
+from app.core.context import current_user, log_activity
+
+router = APIRouter()
+
+
+class ContentIn(BaseModel):
+    project_id: Optional[int] = None
+    product: str
+    price: str = ""
+    params: str = ""
+    competitors: str = ""
+    persona: str = "理性测评"
+    audience: str = "大众消费者"
+    angle: str = "清单推荐"
+
+
+@router.post("/generate")
+def generate(payload: ContentIn, user_id: Optional[int] = Depends(current_user)) -> dict:
+    if payload.persona not in engine.STYLE_MAP:
+        payload.persona = "理性测评"
+
+    result = content_llm.generate(
+        payload.product, payload.price, payload.params, payload.competitors,
+        payload.persona, payload.audience, payload.angle,
+    )
+
+    compliance = result.get("compliance", {})
+    passed = compliance.get("passed", True)
+
+    draft_id = None
+    # 只有登录用户才入库，匿名用户直接返回结果
+    if user_id is not None:
+        with db.get_conn() as conn:
+            user = conn.execute(
+                "SELECT tenant_id FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+
+            project_id = payload.project_id
+            if project_id is None:
+                # 没指定项目就自动建一个
+                cur = conn.execute(
+                    "INSERT INTO projects (tenant_id, user_id, product_name, price, audience) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (user["tenant_id"] if user else 1, user_id,
+                     payload.product, payload.price, payload.audience),
+                )
+                project_id = cur.lastrowid
+
+            cur = conn.execute(
+                "INSERT INTO drafts (project_id, user_id, title, body, persona, risk) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (project_id, user_id, result.get("title", ""),
+                 result.get("body", ""), payload.persona, str(compliance)),
+            )
+            draft_id = cur.lastrowid
+
+    log_activity(user_id, "content", f"{payload.product} · {payload.persona}")
+
+    return {
+        "result": result,
+        "compliance_passed": passed,
+        "draft_id": draft_id,
+        "warning": (
+            None if passed
+            else "⚠️ 检测到极限词或医疗宣称，发布前必须改写。看 compliance.warnings"
+        ),
+    }
+
+
+@router.get("/personas")
+def personas() -> dict:
+    """可选的写作人设。前端用来渲染下拉框。"""
+    return {"personas": list(engine.STYLE_MAP.keys())}
+
+
+class CommentIn(BaseModel):
+    comments: str
+    product: str = "这款"
+    price: str = ""
+
+
+@router.post("/comment")
+def comment(payload: CommentIn, user_id: Optional[int] = Depends(current_user)) -> dict:
+    """⑤ 评论区导购。贴一批评论，返回意图分类 + 可直接用的回复话术。"""
+    text = payload.comments.strip()
+    if not text:
+        return {"total": 0, "reply_needed": 0, "escalate": 0, "hot_leads": 0,
+                "by_intent": {}, "results": [], "engine": "rule", "notice": None}
+
+    result = comment_llm.analyze(text, payload.product, payload.price)
+
+    log_activity(
+        user_id, "comment",
+        f"{result['total']} 条，{result['reply_needed']} 条需回复（{result['engine']}）",
+    )
+    return result

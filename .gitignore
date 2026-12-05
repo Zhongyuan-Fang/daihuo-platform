@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+data/*.db
+.DS_Store
+
+# 密钥绝不进 Git
+.env
+.env.*
+!.env.example
+*.pem
+*.key

@@ -1,0 +1,31 @@
+# Fly.io 部署配置
+# 用法：
+#   fly launch --no-deploy      # 生成/覆盖本文件
+#   fly volumes create daihuo_data --size 1
+#   fly secrets set DEEPSEEK_API_KEY=xxx ADMIN_PASSWORD=xxx
+#   fly deploy
+
+app = "daihuo-platform"
+primary_region = "hkg"   # 香港，国内访问快一点
+
+[build]
+
+[env]
+  DB_PATH = "/data/platform.db"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
+
+# 挂持久化磁盘，SQLite 数据不会随重启丢失
+[mounts]
+  source = "daihuo_data"
+  destination = "/data"
