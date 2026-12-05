@@ -170,3 +170,27 @@ def _seed_demo_data() -> None:
             "INSERT INTO users (tenant_id, phone, display_name, role) VALUES (?, ?, ?, ?)",
             (tenant_id, "13800000000", "演示账号", "creator"),
         )
+        user_id = conn.execute("SELECT id FROM users WHERE phone = ?", ("13800000000",)).fetchone()["id"]
+
+        # 灌 3 条演示项目 + 稿件 + 指标。
+        # 数字是编的，但比例贴合真实带货场景：CTR 约 6.5%、CVR 约 5%。
+        # 目的只有一个——新部署的站一打开不是一片 0，能直接看出页面长什么样。
+        demo = [
+            ("石头H7 无线吸尘器横评：2699 这一档怎么选", "测评博主", 12000, 940, 52, 138000),
+            ("戴森V15：4299 元到底值不值", "理性测评", 8500, 710, 61, 164000),
+            ("宠物毛清洁实测：养猫家庭该买哪台", "生活记录", 23000, 1180, 29, 78000),
+        ]
+        for title, persona, reads, clicks, orders, commission in demo:
+            pid = conn.execute(
+                "INSERT INTO projects (tenant_id, user_id, product_name, status) VALUES (?, ?, ?, ?)",
+                (tenant_id, user_id, title, "done"),
+            ).lastrowid
+            did = conn.execute(
+                "INSERT INTO drafts (project_id, user_id, title, body, persona) VALUES (?, ?, ?, ?, ?)",
+                (pid, user_id, title, "演示稿件内容，可以删除后重新生成。", persona),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO metrics (draft_id, recorded_at, reads, clicks, orders, commission) "
+                "VALUES (?, date('now', 'localtime'), ?, ?, ?, ?)",
+                (did, reads, clicks, orders, commission),
+            )

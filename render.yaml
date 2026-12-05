@@ -1,21 +1,34 @@
 # Render 部署配置
-# 用法：在 Render 上 New → Blueprint，连上仓库，它会自动读这个文件
+# 用法：Render 面板 → New → Blueprint → 选中本仓库，它会自动读这个文件建服务
+#
+# 部署前必做：把下面两个 sync: false 的变量在 Render 面板里填上真实值
+#   DEEPSEEK_API_KEY —— 你的 DeepSeek 密钥
+#   ADMIN_PASSWORD   —— 管理端登录密码（不填就是 admin2026，等于公开后门）
 
 services:
   - type: web
     name: daihuo-platform
     runtime: python
     plan: free
+    region: singapore          # 新加坡，国内访问相对快
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
+    autoDeploy: true           # 以后往 main 推代码会自动重新上线
     envVars:
       - key: DEEPSEEK_API_KEY
-        sync: false          # 部署时在面板里手动填
+        sync: false            # 面板里手动填，不写进仓库
       - key: ADMIN_PASSWORD
-        sync: false
+        sync: false            # 同上，必须改掉默认的 admin2026
       - key: PYTHON_VERSION
         value: "3.12.0"
-      # 免费版没有持久化磁盘，DB_PATH 指向项目内目录即可（重启会重置）
+      # 免费版没有持久化磁盘，DB_PATH 指向项目内目录（重启会重置数据）
       - key: DB_PATH
         value: /opt/render/project/src/data/platform.db
+
+# 数据不想丢？升级到 Starter 套餐后把下面这段的注释去掉，同时把上面 DB_PATH 改成 /var/data/platform.db
+#    disk:
+#      name: daihuo-data
+#      mountPath: /var/data
+#      sizeGB: 1
+
