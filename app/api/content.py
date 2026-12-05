@@ -110,11 +110,15 @@ def ask(payload: AskIn, user_id: Optional[int] = Depends(current_user)) -> dict:
 
     parsed = content_llm.parse_instruction(text)
     result = content_llm.generate(
-        parsed["product"], parsed["price"], parsed.get("params", ""),
-        parsed.get("competitors", ""), parsed["persona"],
-        parsed["audience"], parsed["angle"],
+        parsed["product"], parsed.get("price", ""), parsed.get("params", ""),
+        parsed.get("competitors", ""), parsed.get("persona", "理性测评"),
+        parsed.get("audience", "大众消费者"), parsed.get("angle", "清单推荐"),
     )
     compliance = result.get("compliance", {})
+
+    # 保证返回结构稳定：如果模型没回传，用解析出的值兜底
+    result["audience"] = result.get("audience") or parsed.get("audience", "大众消费者")
+    result["angle"] = result.get("angle") or parsed.get("angle", "清单推荐")
 
     log_activity(user_id, "content", f"{parsed['product']} · 一句话直出")
 
