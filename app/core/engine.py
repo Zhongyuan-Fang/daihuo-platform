@@ -246,7 +246,9 @@ def parse_hot_products(raw_text):
         if not name or len(name) < 2:
             continue
 
-        nums = re.findall(r"\d+(?:\.\d+)?", line)
+        # 只取「不紧贴字母」的数字。型号里的数字（V15 / H7 / T20 / S10）不算价格。
+        # 否则「戴森V15 4299」会把 15 当成价格、4299 当销量。
+        nums = re.findall(r"(?<![A-Za-z])\d+(?:\.\d+)?", line)
 
         # ---------- 价格 ----------
         m = (re.search(r"[¥￥]\s*(\d+(?:\.\d+)?)", line)
@@ -258,7 +260,10 @@ def parse_hot_products(raw_text):
             pm = re.search(r"(\d+(?:\.\d+)?)", cols[1])
             price = float(pm.group(1)) if pm else 0.0
         else:
-            price = float(nums[0]) if nums else 0.0
+            # 兜底：取「空格分隔后不是型号」的那个数字。
+            # 优先挑 3 位以上（真实价格通常 ≥100），没有再用第一个
+            big = [float(n) for n in nums if float(n) >= 100]
+            price = big[0] if big else (float(nums[0]) if nums else 0.0)
 
         # ---------- 佣金率 ----------
         # 必须带 %：18% / 0.18% / 18
@@ -296,11 +301,14 @@ def parse_hot_products(raw_text):
             if sm:
                 sales = float(sm.group(1)) * (10000 if sm.group(2) else 1)
             else:
-                cand = [float(n) for n in nums if float(n) > 50]
-                sales = max(cand) if cand else 0.0
+                # 没写销量：留 0，不要拿价格顶上
+                sales = 0.0
         else:
-            cand = [float(n) for n in nums if float(n) > 50]
-            sales = max(cand) if cand else (float(nums[-1]) if nums else 0.0)
+            # 自然语言行里没写「月销/销量/已售/件/单」。
+            # 但像「扫地机器人 3499 4100 20%」这种裸空格格式，扣掉价格后
+            # 剩下的第一个大数就是销量。排除紧贴字母的型号数字。
+            rest = [float(n) for n in nums if float(n) != price and float(n) >= 100]
+            sales = rest[0] if rest else 0.0
 
         # 价格兜底：若价格明显小于销量且存在更大的合理数字，说明取错了
         if price and sales and price < sales * 0.01 and price < 100:

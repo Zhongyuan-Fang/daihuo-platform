@@ -1,5 +1,15 @@
 FROM python:3.12-slim
 
+# 时区设为北京时间。SQLite 的 datetime('now','localtime') 依赖系统时区，
+# 容器默认是 UTC，不改的话录进去的数据时间会比北京时间晚 8 小时。
+# slim 镜像不含 tzdata，先装；装完顺手清缓存，避免镜像变大。
+ENV TZ=Asia/Shanghai
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tzdata \
+    && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
+    && echo $TZ > /etc/timezone \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # 先装依赖，利用 Docker 层缓存
