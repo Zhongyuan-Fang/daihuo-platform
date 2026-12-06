@@ -1,13 +1,3 @@
----
-title: 带货 Agent 平台
-emoji: 🛒
-colorFrom: indigo
-colorTo: purple
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # 带货 Agent 平台
 
 一句话：**给个人带货人用的 AI 副驾**——从"找需求"到"复盘"的完整闭环，六个能力全部接了大模型。
