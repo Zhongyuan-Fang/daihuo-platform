@@ -5,7 +5,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.core import db, engine, hot_llm
+from app.core import db, engine, evidence, hot_llm
 from app.core.context import current_user, log_activity
 
 router = APIRouter()
@@ -17,12 +17,25 @@ class HotIn(BaseModel):
 
 @router.post("/hot")
 def hot(payload: HotIn, user_id: Optional[int] = Depends(current_user)) -> dict:
-    """批量打分。热度是批内归一化，最高者 100。"""
+    """批量打分。热度是批内归一化，最高者 100。
+
+    每个商品都会带上四维依据（销量/佣金/价格带/合规），
+    让"热度 87 分"不再是一个没有解释的数字。
+    """
     text = payload.products.strip()
     if not text:
         return {"results": [], "summary": "没有输入商品"}
 
     results = engine.parse_hot_products(text)
+    if not results:
+        return {"results": [], "summary": "没有解析出商品，检查格式"}
+
+    batch_max_sales = max((r.get("sales") or 0) for r in results) or 1
+
+    for r in results:
+        r["evidence"] = evidence.hot_evidence(r, batch_max_sales)
+        r["verdict"] = evidence.hot_verdict(r)
+
     results.sort(key=lambda r: r["heat"], reverse=True)
 
     risky = [r for r in results if r.get("risk")]
@@ -37,6 +50,10 @@ def hot(payload: HotIn, user_id: Optional[int] = Depends(current_user)) -> dict:
             if risky
             else f"共 {len(results)} 个商品，未发现合规风险"
         ),
+        "standard": [
+            {"label": m["label"], "weight": m["weight"], "desc": m["desc"]}
+            for m in evidence.HOT_WEIGHTS.values()
+        ],
     }
 
 

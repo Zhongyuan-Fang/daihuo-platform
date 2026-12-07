@@ -14,7 +14,8 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api import admin, auth, content, dashboard, intent, products, select, stats
+from app.api import (admin, auth, content, dashboard, intent, plan, products,
+                     select, stats)
 from app.core import db
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -42,6 +43,7 @@ db.init_db()
 # ---- API 路由 ----
 app.include_router(auth.router, prefix="/api/auth", tags=["登录"])
 app.include_router(intent.router, prefix="/api/intent", tags=["搜索意向"])
+app.include_router(plan.router, prefix="/api/plan", tags=["完整方案"])
 app.include_router(products.router, prefix="/api/products", tags=["商品"])
 app.include_router(select.router, prefix="/api/select", tags=["选品"])
 app.include_router(content.router, prefix="/api/content", tags=["内容"])

@@ -12,9 +12,11 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# 先装依赖，利用 Docker 层缓存
+# 先装依赖，利用 Docker 层缓存。用腾讯云内网镜像源，国内构建快很多
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip config set global.index-url http://mirrors.cloud.tencent.com/pypi/simple \
+    && pip config set global.trusted-host mirrors.cloud.tencent.com \
+    && pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 

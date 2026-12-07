@@ -22,7 +22,7 @@ document.getElementById('logoutBtn').addEventListener('click', () => {
 });
 
 // ---------- 页面切换 ----------
-const pages = ['intent', 'hot', 'select', 'content', 'comment', 'data'];
+const pages = ['plan', 'intent', 'hot', 'select', 'content', 'comment', 'data'];
 
 function showPage(name) {
   pages.forEach(p => {
@@ -36,8 +36,290 @@ document.querySelectorAll('.nav-item[data-page]').forEach(btn => {
   btn.addEventListener('click', () => showPage(btn.dataset.page));
 });
 
-const initial = location.hash.replace('#', '') || 'intent';
-showPage(pages.includes(initial) ? initial : 'intent');
+const initial = location.hash.replace('#', '') || 'plan';
+showPage(pages.includes(initial) ? initial : 'plan');
+
+// ============================================================
+// 通用组件：判断依据（Evidence）
+// ============================================================
+
+/**
+ * 渲染一组"维度 → 权重 → 得分 → 理由"的依据块。
+ * 这是整个产品里最重要的一块：让每个分数都能被追溯。
+ */
+function renderEvidence(list, opt = {}) {
+  if (!list || !list.length) return '';
+  const title = opt.title || 'AI 是怎么判断的';
+
+  const rows = list.map(e => {
+    const s = Number(e.score || 0);
+    const cls = s >= 0.75 ? '' : s >= 0.4 ? 'is-mid' : 'is-low';
+    const weightTxt = e.weight != null ? `<em>${Math.round(e.weight * 100)}%</em>` : '';
+    const why = e.reason || e.desc || '';
+    return `
+      <div class="ev-row">
+        <div class="ev-name">${esc(e.label)}${weightTxt}</div>
+        <div class="ev-track">
+          <div class="ev-bar ${cls}"><i style="width:${Math.min(100, s * 100)}%"></i></div>
+          <div class="ev-why">${esc(why)}</div>
+        </div>
+        <div class="ev-score">${s.toFixed(2)}</div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="ev-box ${opt.plain ? 'is-plain' : ''}">
+      <div class="ev-head"><span class="ev-arrow">↳</span>${esc(title)}</div>
+      ${rows}
+    </div>`;
+}
+
+/** 评分标准（可折叠），让用户随时能查"这个分数按什么算" */
+function renderStandard(standard, verdicts) {
+  if (!standard || !standard.length) return '';
+  const rows = standard.map(s => `
+    <tr>
+      <td><strong>${esc(s.label)}</strong></td>
+      <td class="num">${Math.round(s.weight * 100)}%</td>
+      <td style="color:var(--text-faint);">${esc(s.desc || '')}</td>
+    </tr>`).join('');
+
+  const vRows = (verdicts || []).map(v => `
+    <tr>
+      <td class="num" style="text-align:left;">${esc(v.range)}</td>
+      <td><strong>${esc(v.verdict)}</strong></td>
+      <td style="color:var(--text-faint);">${esc(v.advice || '')}</td>
+    </tr>`).join('');
+
+  const id = 'std-' + Math.random().toString(36).slice(2, 8);
+
+  return `
+    <button class="std-toggle" data-std="${id}">查看评分标准 ▾</button>
+    <div class="std-panel hidden" id="${id}">
+      <div style="font-weight:600;color:var(--text-mid);">分数由这几项加权得出</div>
+      <table>
+        <thead><tr><th>维度</th><th class="num">权重</th><th>判断什么</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      ${vRows ? `
+        <div style="font-weight:600;color:var(--text-mid);margin-top:14px;">分数区间怎么解读</div>
+        <table>
+          <thead><tr><th>分数</th><th>判定</th><th>建议</th></tr></thead>
+          <tbody>${vRows}</tbody>
+        </table>` : ''}
+    </div>`;
+}
+
+/** 结论条：一句话说"所以我要做什么" */
+function renderVerdict(verdict, advice, ok) {
+  return `<div class="verdict-bar ${ok ? '' : 'is-bad'}">
+      <span>${ok ? '✓' : '!'}</span>
+      <span><b>${esc(verdict)}</b>${advice ? ' — ' + esc(advice) : ''}</span>
+    </div>`;
+}
+
+// 标准面板的展开/收起（事件委托，动态内容也能用）
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-std]');
+  if (!btn) return;
+  const panel = document.getElementById(btn.dataset.std);
+  if (!panel) return;
+  const open = !panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', open);
+  btn.textContent = open ? '查看评分标准 ▾' : '收起评分标准 ▴';
+});
+
+// ============================================================
+// ⚡ 一键带货方案
+// ============================================================
+
+document.querySelectorAll('.chip[data-plan-example]').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.getElementById('planQuery').value = chip.dataset.planExample;
+    runPlan(document.getElementById('planBtn'));
+  });
+});
+
+document.getElementById('planBtn').addEventListener('click', (e) => runPlan(e.target));
+
+document.getElementById('planQuery').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    runPlan(document.getElementById('planBtn'));
+  }
+});
+
+async function runPlan(btn) {
+  const query = document.getElementById('planQuery').value.trim();
+  if (!query) return alert('先输入一个搜索词，比如：宠物毛多家里怎么清理');
+
+  await withLoading(btn, async () => {
+    try {
+      const data = await api('/api/plan/run', {
+        method: 'POST',
+        body: {
+          query,
+          products: document.getElementById('planProducts').value.trim(),
+          audience: document.getElementById('planAudience').value.trim(),
+          budget: document.getElementById('planBudget').value.trim(),
+          min_rate: parseFloat(document.getElementById('planRate').value) || 0,
+          generate_content: true,
+        },
+      });
+      renderPlan(data);
+      document.getElementById('planResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      document.getElementById('planResult').innerHTML =
+        `<div class="notice notice-error">${esc(err.message)}</div>`;
+    }
+  });
+}
+
+function renderPlan(data) {
+  const el = document.getElementById('planResult');
+  if (!data.ok) {
+    el.innerHTML = `<div class="notice notice-error">${esc(data.error || '生成失败')}</div>`;
+    return;
+  }
+
+  const stages = data.stages || [];
+
+  // ---- 顶部流程图：让人一眼看到"这是一条完整工作流" ----
+  const flow = `
+    <div class="flow">
+      ${stages.map(s => `
+        <div class="flow-step ${s.skipped ? 'is-skip' : 'is-done'}">
+          <div class="flow-num">${s.order}</div>
+          <div class="flow-title">${esc(s.title)}</div>
+          <div class="flow-gain">${esc(s.gain)}</div>
+        </div>`).join('')}
+    </div>`;
+
+  // ---- 每一步的详情 ----
+  const stageCards = stages.map(s => {
+    let extra = '';
+
+    if (s.key === 'topic') {
+      extra = `
+        ${renderEvidence(s.evidence, { title: '这个意向分是怎么算出来的' })}
+        ${renderStandard(s.standard, null)}
+        ${renderVerdict(s.conclusion, s.detail, s.worth_doing)}`;
+
+    } else if (s.key === 'products') {
+      if (s.skipped) {
+        extra = `<div class="stage-detail">${esc(s.detail)}</div>`;
+      } else {
+        const cand = (s.candidates || []).map(r => `
+          <tr>
+            <td><strong>${esc(r.name)}</strong></td>
+            <td class="num">${money(r.price)}</td>
+            <td class="num">${fmt(r.sales)}</td>
+            <td class="num">${(r.rate * 100).toFixed(0)}%</td>
+            <td class="num">${r.heat}</td>
+            <td style="font-size:12.3px;color:var(--text-muted);line-height:1.6;">${esc(r.verdict_text || '')}</td>
+          </tr>`).join('');
+        extra = `
+          <table style="margin-top:10px;">
+            <thead><tr>
+              <th>商品</th><th class="num">价格</th><th class="num">月销</th>
+              <th class="num">佣金</th><th class="num">热度</th><th>结论</th>
+            </tr></thead>
+            <tbody>${cand}</tbody>
+          </table>
+          ${renderEvidence(s.evidence, { title: '排在首位那个商品，分是怎么打的', plain: true })}
+          ${renderStandard(s.standard, null)}`;
+      }
+
+    } else if (s.key === 'combo') {
+      const c = s.combo || {};
+      const roles = (c.roles || []).map((r, i) => `
+        <div class="role-item">
+          <span class="role-badge ${i === 0 ? '' : 'is-second'}">${i === 0 ? '主推' : i === 1 ? '备选' : '补充'}</span>
+          <strong style="flex:0 0 auto;">${esc(r.name)}</strong>
+          <span style="color:var(--text-muted);flex:1;min-width:0;">${esc(r.role)}</span>
+          ${r.total ? `<span class="num" style="color:var(--text-faint);">${r.total} 分</span>` : ''}
+        </div>`).join('');
+
+      extra = `
+        <div class="stage-detail">${esc(s.detail || '')}</div>
+        ${roles ? `<div class="role-list">${roles}</div>` : ''}
+        ${c.dropped && c.dropped.length ? `
+          <div style="font-size:12px;color:var(--text-faint);margin-top:8px;">
+            已排除：${c.dropped.map(esc).join('、')}
+          </div>` : ''}
+        ${c.suggestion ? `<div class="stage-detail" style="margin-top:6px;">${esc(c.suggestion)}</div>` : ''}
+        ${renderEvidence(s.evidence, { title: '主推款为什么排第一', plain: true })}
+        ${renderStandard(s.standard, null)}`;
+
+    } else if (s.key === 'content') {
+      const c = data.content;
+      if (c) {
+        const r = c.result || {};
+        extra = `
+          <div style="margin-top:10px;padding:14px 16px;background:#fffcfb;
+                      border:1px solid var(--border);border-radius:10px;">
+            <div style="font-size:11.5px;color:var(--text-faint);margin-bottom:6px;">推荐标题</div>
+            <div style="font-size:15.5px;font-weight:650;margin-bottom:12px;">${esc(r.title)}</div>
+            <div style="font-size:11.5px;color:var(--text-faint);margin-bottom:6px;">
+              正文 ${r.word_count || 0} 字
+              ${c.compliance_passed ? '<span class="tag tag-ok" style="margin-left:6px;">合规自检通过</span>'
+                                    : '<span class="tag tag-high" style="margin-left:6px;">有词需人工确认</span>'}
+            </div>
+            <div class="article" style="max-height:320px;">${esc(r.body)}</div>
+            <div style="display:flex;gap:8px;margin-top:12px;">
+              <button class="btn btn-primary" id="planCopyBody" style="padding:7px 16px;font-size:12.5px;">复制全文</button>
+              <button class="btn btn-ghost" id="planGoContent" style="padding:7px 16px;font-size:12.5px;">去微调参数</button>
+            </div>
+          </div>`;
+      } else {
+        extra = `<div class="stage-detail">${esc(s.detail || '')}</div>`;
+      }
+    }
+
+    return `
+      <div class="stage ${s.skipped ? 'is-skip' : ''}">
+        <div class="stage-head">
+          <span class="stage-title">${s.order}. ${esc(s.title)}</span>
+          <span class="stage-gain">${esc(s.gain)}</span>
+        </div>
+        <div class="stage-conclusion">${esc(s.conclusion)}</div>
+        ${extra}
+      </div>`;
+  }).join('');
+
+  // ---- 顶部建议 ----
+  const headline = data.worth_doing
+    ? `<div class="notice notice-ok" style="margin-bottom:16px;">
+         ✓ 这个选题值得写。<b>${esc(data.recommendation || '')}</b>
+       </div>`
+    : `<div class="notice notice-warn" style="margin-bottom:16px;">
+         ⚠️ 这个选题不建议做。<b>${esc(data.recommendation || '')}</b>
+       </div>`;
+
+  el.innerHTML = `
+    ${headline}
+    ${flow}
+    ${stageCards}
+    <p style="font-size:12px;color:var(--text-faint);line-height:1.7;">
+      每一步的判断依据都写在下面了。如果你不同意某一步的结论，
+      可以回到「分步调整」里自己改参数重跑。
+    </p>`;
+
+  // 稿子操作按钮
+  const copyBtn = document.getElementById('planCopyBody');
+  if (copyBtn && data.content) {
+    copyBtn.addEventListener('click', () => copyText(data.content.result.body, copyBtn));
+  }
+  const goBtn = document.getElementById('planGoContent');
+  if (goBtn && data.content) {
+    goBtn.addEventListener('click', () => {
+      const s = (data.selected || [])[0] || {};
+      document.getElementById('cProduct').value = s.name || '';
+      document.getElementById('cPrice').value = s.price ? String(Math.round(s.price)) : '';
+      showPage('content');
+    });
+  }
+}
 
 // ============================================================
 // ① 搜索词分析
@@ -73,30 +355,40 @@ function renderIntent(data) {
   }
 
   const isLLM = data.engine === 'llm';
-  const rows = data.results.map(r => {
-    const level = r.score >= 0.7 ? 'high' : r.score >= 0.45 ? 'mid' : 'low';
-    const label = level === 'high' ? '强意向' : level === 'mid' ? '待观察' : '过滤';
-    const barColor = level === 'high' ? 'var(--up)'
-      : level === 'mid' ? '#f59e0b' : 'var(--border-strong)';
-    const reason = r.reason
-      ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">${esc(r.reason)}</div>`
-      : '';
+
+  // 每个词一张卡：结论 + 分 + 依据，而不是只给一个数字
+  const cards = data.results.map(r => {
+    const s = Number(r.score || 0);
+    const good = s >= 0.6;
+    const level = s >= 0.8 ? 'high' : s >= 0.6 ? 'mid' : s >= 0.4 ? 'low' : 'low';
     const srcTag = r.source === 'rule'
-      ? '<span class="tag tag-low" style="margin-left:6px;">规则</span>' : '';
+      ? '<span class="tag tag-low" style="font-weight:500;">规则引擎</span>' : '';
 
     return `
-      <tr>
-        <td style="max-width:250px;">${esc(r.query)}${srcTag}${reason}</td>
-        <td style="width:130px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="num" style="width:34px;">${r.score.toFixed(2)}</span>
-            <div class="bar"><i style="width:${r.score * 100}%;background:${barColor};"></i></div>
+      <div class="card">
+        <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:200px;">
+            <div style="font-size:15px;font-weight:650;margin-bottom:5px;">
+              ${esc(r.query)} ${srcTag}
+            </div>
+            <div style="font-size:12.5px;color:var(--text-muted);">
+              品类：${esc(r.category || '—')}
+              ${r.angle ? ` · 建议角度：${esc(r.angle)}` : ''}
+            </div>
           </div>
-        </td>
-        <td><span class="tag tag-${level}">${label}</span></td>
-        <td style="color:var(--text-muted);">${esc(r.category || '—')}</td>
-        <td style="color:var(--text-muted); font-size:12.5px;">${esc(r.angle || '—')}</td>
-      </tr>`;
+          <div style="text-align:right;">
+            <div class="num" style="font-size:26px;font-weight:800;line-height:1;
+                        color:${good ? 'var(--up)' : 'var(--text-faint)'};">
+              ${s.toFixed(2)}
+            </div>
+            <span class="tag tag-${level}" style="margin-top:5px;">${esc(r.verdict || '')}</span>
+          </div>
+        </div>
+        ${renderVerdict(r.verdict || '', r.advice || '', good)}
+        ${renderEvidence(r.evidence, { title: '这个分数是怎么算出来的' })}
+        ${r.reason ? `<div style="font-size:12px;color:var(--text-faint);margin-top:8px;">
+          AI 总结：${esc(r.reason)}</div>` : ''}
+      </div>`;
   }).join('');
 
   const noticeHtml = data.notice
@@ -117,20 +409,17 @@ function renderIntent(data) {
       </div>
     </div>
 
-    <div class="card">
-      <h3>分析结果
-        <span class="hint">${esc(data.summary)}</span>
-        <span class="tag ${isLLM ? 'tag-blue' : 'tag-low'}" style="margin-left:auto;">
+    <div class="card" style="padding-bottom:10px;">
+      <div class="card-head">
+        <h3>评分标准 <span class="hint">每个词的分数都按这套规则算</span></h3>
+        <span class="badge ${isLLM ? 'badge-ai' : ''}">
           ${isLLM ? 'AI 语义判断' : '本地规则'}
         </span>
-      </h3>
-      <table>
-        <thead><tr>
-          <th>搜索词 / 判断理由</th><th>意向分</th><th>判断</th><th>品类</th><th>建议角度</th>
-        </tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>`;
+      </div>
+      ${renderStandard(data.standard, data.verdicts)}
+    </div>
+
+    ${cards}`;
 }
 
 // ============================================================
@@ -165,41 +454,46 @@ function renderHot(data) {
     return;
   }
 
-  const rows = data.results.map(r => {
+  // 每个商品一张卡：分数 + 四维依据 + 一句结论
+  const cards = data.results.map(r => {
     const riskTag = r.risk
       ? `<span class="tag tag-high">${esc(r.risk)}</span>`
-      : '<span class="tag tag-ok">无风险</span>';
+      : '<span class="tag tag-ok">合规通过</span>';
+
     return `
-      <tr>
-        <td><strong>${esc(r.name)}</strong></td>
-        <td class="num">${money(r.price)}</td>
-        <td class="num">${fmt(r.sales)}</td>
-        <td class="num">${(r.rate * 100).toFixed(0)}%</td>
-        <td style="width:110px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="num" style="width:32px;">${r.heat}</span>
-            <div class="bar"><i style="width:${r.heat}%;"></i></div>
+      <div class="card">
+        <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:200px;">
+            <div style="font-size:15px;font-weight:650;margin-bottom:5px;">${esc(r.name)}</div>
+            <div style="font-size:12.5px;color:var(--text-muted);">
+              ${money(r.price)} · 月销 ${fmt(r.sales)} · 佣金 ${(r.rate * 100).toFixed(0)}%
+              ${r.commission_est ? ` · 月佣金估算 ${money(r.commission_est)}` : ''}
+            </div>
           </div>
-        </td>
-        <td style="font-size:12.5px;color:var(--text-muted);">${esc(r.selling)}</td>
-        <td>${riskTag}</td>
-      </tr>`;
+          <div style="text-align:right;">
+            <div class="num" style="font-size:26px;font-weight:800;line-height:1;">${r.heat}</div>
+            <div style="font-size:11px;color:var(--text-faint);margin-top:2px;">热度分</div>
+          </div>
+        </div>
+        <div style="margin-top:9px;">${riskTag}</div>
+        ${renderEvidence(r.evidence, { title: '这个热度分是怎么打的' })}
+        ${r.verdict ? `<div class="verdict-bar ${r.risk ? 'is-bad' : ''}">
+          <span>${r.risk ? '!' : '✓'}</span><span><b>${esc(r.verdict)}</b></span>
+        </div>` : ''}
+      </div>`;
   }).join('');
 
   el.innerHTML = `
-    <div class="card">
-      <h3>打分结果 <span class="hint">${esc(data.summary)}</span></h3>
-      <table>
-        <thead><tr>
-          <th>商品</th><th class="num">价格</th><th class="num">月销</th>
-          <th class="num">佣金</th><th>热度</th><th>卖点</th><th>合规</th>
-        </tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <p style="margin-top:14px;font-size:12px;color:var(--text-faint);line-height:1.7;">
-        热度是批内比较值，最高的为 100，不代表绝对销量。
+    <div class="card" style="padding-bottom:10px;">
+      <div class="card-head">
+        <h3>打分标准 <span class="hint">每个商品都按这套规则打分</span></h3>
+      </div>
+      <p style="font-size:12.5px;color:var(--text-faint);margin-bottom:4px;">
+        ${esc(data.summary)}。热度是本批内相对值，最高的为 100，用来横向比较，不代表绝对销量。
       </p>
-    </div>`;
+      ${renderStandard(data.standard, null)}
+    </div>
+    ${cards}`;
 }
 
 // 2.2 热需求抓取（新增）
@@ -312,57 +606,71 @@ function renderSelect(data) {
     return;
   }
   const isLLM = data.engine === 'llm';
+  const gate = data.gate || {};
 
-  const rows = data.results.map((r, i) => {
+  // 入选的排前面，每个都写清"为什么入选/为什么淘汰"
+  const cards = data.results.map((r, i) => {
     const passTag = r.passed
       ? '<span class="tag tag-ok">过门槛</span>'
-      : '<span class="tag tag-low">未过</span>';
-    const rank = i === 0 && r.passed ? '🥇' : i === 1 && r.passed ? '🥈' : `${i + 1}`;
-    const llmReason = r.llm_reason || r.reason || '—';
+      : '<span class="tag tag-low">未过门槛</span>';
 
     return `
-      <tr style="${r.passed ? '' : 'opacity:0.55;'}">
-        <td style="width:36px;">${rank}</td>
-        <td>
-          <strong>${esc(r.name)}</strong> ${passTag}
-          ${r.risk_note ? `<div style="font-size:11.5px;color:var(--up);margin-top:4px;">⚠ ${esc(r.risk_note)}</div>` : ''}
-        </td>
-        <td class="num" style="width:70px;">${money(r.price)}</td>
-        <td style="width:130px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="num" style="width:36px;">${r.total}</span>
-            <div class="bar"><i style="width:${r.total}%;"></i></div>
+      <div class="card" style="${r.passed ? '' : 'opacity:0.72;'}">
+        <div style="display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:200px;">
+            <div style="font-size:15px;font-weight:650;margin-bottom:5px;">
+              ${r.passed && i === 0 ? '🥇 ' : ''}${esc(r.name)} ${passTag}
+            </div>
+            <div style="font-size:12.5px;color:var(--text-muted);">
+              ${money(r.price)}
+              ${r.commission_est ? ` · 月佣金估算 ${money(r.commission_est)}` : ''}
+              ${isLLM && r.llm_score ? ` · AI 推荐分 ${r.llm_score}` : ''}
+            </div>
           </div>
-          ${isLLM && r.llm_score ? `<div style="font-size:10.5px;color:var(--text-faint);margin-top:3px;">AI 分 ${r.llm_score}</div>` : ''}
-        </td>
-        <td class="num">${r.commission_est ? money(r.commission_est) : '—'}</td>
-        <td style="font-size:12.5px;line-height:1.65;">
-          <div>${esc(llmReason)}</div>
-          ${r.fit_audience && r.fit_audience !== '—' ? `<div style="color:var(--text-faint);margin-top:3px;">适合：${esc(r.fit_audience)}</div>` : ''}
-          ${r.content_angle && r.content_angle !== '—' ? `<div style="color:var(--text-faint);margin-top:3px;">内容：${esc(r.content_angle)}</div>` : ''}
-        </td>
-      </tr>`;
+          <div style="text-align:right;">
+            <div class="num" style="font-size:26px;font-weight:800;line-height:1;">${r.total}</div>
+            <div style="font-size:11px;color:var(--text-faint);margin-top:2px;">综合分</div>
+          </div>
+        </div>
+
+        ${r.risk_note ? `<div class="notice notice-warn" style="margin:10px 0 0;">
+          ⚠ ${esc(r.risk_note)}</div>` : ''}
+
+        ${renderEvidence(r.evidence, { title: '这个综合分是怎么算的' })}
+
+        ${r.why ? `<div class="verdict-bar ${r.passed ? '' : 'is-bad'}" style="margin-top:9px;">
+          <span>${r.passed ? '✓' : '!'}</span>
+          <span><b>${esc(r.verdict || '')}</b> — ${esc(r.why)}</span>
+        </div>` : ''}
+
+        ${r.content_angle && r.content_angle !== '—' ? `
+          <div style="font-size:12px;color:var(--text-faint);margin-top:7px;">
+            建议内容：${esc(r.content_angle)}
+            ${r.fit_audience && r.fit_audience !== '—' ? ` · 适合：${esc(r.fit_audience)}` : ''}
+          </div>` : ''}
+      </div>`;
   }).join('');
 
   el.innerHTML = `
     ${data.notice ? `<div class="notice notice-warn" style="margin-bottom:14px;">${esc(data.notice)}</div>` : ''}
-    <div class="card">
+
+    <div class="card" style="padding-bottom:10px;">
       <div class="card-head">
-        <h3>选品结果 <span class="hint">${esc(data.summary)}</span></h3>
+        <h3>选品标准 <span class="hint">${esc(data.summary)}</span></h3>
         <span class="badge ${isLLM ? 'badge-ai' : ''}">${isLLM ? 'AI 辅助排序' : '规则排序'}</span>
       </div>
-      <table>
-        <thead><tr>
-          <th></th><th>商品</th><th class="num">价格</th><th>综合分</th>
-          <th class="num">月佣金估算</th><th>理由 / 内容方向</th>
-        </tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <p style="margin-top:14px;font-size:12px;color:var(--text-faint);line-height:1.7;">
-        综合分 = 需求匹配 40% + 佣金效率 25% + 热度 20% + 价格匹配 15%${isLLM ? '，并融合 AI 推荐分 40%' : ''}。
-        月佣金是保守估算，用于横向比较，不是财务预测。
-      </p>
-    </div>`;
+      <div style="font-size:12.5px;color:var(--text-muted);line-height:1.8;">
+        过门槛的条件：佣金率 ≥ ${gate.min_rate ?? '—'}% ·
+        价格在 ${esc(gate.budget || '—')} 区间内 · 无合规风险
+      </div>
+      ${renderStandard(data.standard, null)}
+    </div>
+
+    ${cards}
+
+    <p style="font-size:12px;color:var(--text-faint);line-height:1.7;">
+      月佣金是保守估算（月销 × 1% 转化 × 售价 × 佣金率），用于横向比较，不是财务预测。
+    </p>`;
 }
 
 // ============================================================

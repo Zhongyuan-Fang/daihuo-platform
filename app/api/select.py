@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.core import select_llm
+from app.core import evidence, select_llm
 from app.core.context import current_user, log_activity
 
 router = APIRouter()
@@ -33,6 +33,17 @@ def run(payload: SelectIn, user_id: Optional[int] = Depends(current_user)) -> di
         payload.audience, payload.budget, payload.min_rate,
     )
 
+    # 每个商品补四维依据 + 入选/淘汰的明确理由
+    for r in results.get("results", []):
+        r["evidence"] = evidence.select_evidence(
+            r, payload.budget, payload.min_rate)
+        if r.get("passed"):
+            r["verdict"] = f"建议主推（综合分 {r['total']:.0f}）"
+            r["why"] = r.get("llm_reason") or r.get("reason") or "综合匹配度较高"
+        else:
+            r["verdict"] = "已淘汰"
+            r["why"] = r.get("reason") or "未达到门槛"
+
     passed = results.get("passed", [])
     log_activity(user_id, "select", f"{len(passed)}/{len(results.get('results', []))} 过门槛")
     failed = results.get("failed", [])
@@ -44,4 +55,13 @@ def run(payload: SelectIn, user_id: Optional[int] = Depends(current_user)) -> di
         "engine": results.get("engine", "rule"),
         "notice": results.get("notice"),
         "summary": results.get("summary", ""),
+        "standard": [
+            {"label": m["label"], "weight": m["weight"], "desc": m["desc"]}
+            for m in evidence.SELECT_WEIGHTS.values()
+        ],
+        "gate": {
+            "min_rate": payload.min_rate,
+            "budget": payload.budget,
+            "audience": payload.audience,
+        },
     }

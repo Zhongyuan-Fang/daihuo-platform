@@ -13,10 +13,13 @@
   <aside class="sidebar">
     <div class="brand"><span class="brand-dot"></span> 带货 Agent</div>
 
-    <div class="nav-group-label">找品</div>
-    <button class="nav-item" data-page="intent"><span class="ico">🔍</span> 搜索词分析</button>
-    <button class="nav-item" data-page="hot"><span class="ico">🔥</span> 商品打分</button>
-    <button class="nav-item" data-page="select"><span class="ico">🎯</span> 选品决策</button>
+    <div class="nav-group-label">开始干活</div>
+    <button class="nav-item" data-page="plan"><span class="ico">⚡</span> 一键带货方案</button>
+
+    <div class="nav-group-label">分步调整</div>
+    <button class="nav-item" data-page="intent"><span class="ico">🔍</span> 选题值不值得写</button>
+    <button class="nav-item" data-page="hot"><span class="ico">🔥</span> 挑出能卖的商品</button>
+    <button class="nav-item" data-page="select"><span class="ico">🎯</span> 定带货组合</button>
 
     <div class="nav-group-label">做内容</div>
     <button class="nav-item" data-page="content"><span class="ico">✍️</span> 生成测评稿</button>
@@ -41,11 +44,62 @@
 
   <main class="main">
 
+    <!-- ========== 一键带货方案（首页） ========== -->
+    <section id="page-plan" class="page hidden">
+      <div class="hero">
+        <h2>一个搜索词，拿到一套完整的带货方案</h2>
+        <p>
+          输入一个你想写的搜索词。AI 会先判断这个选题值不值得写，
+          再从你的商品里挑出最能卖的，定下带货组合，最后直接把稿子写出来。
+        </p>
+
+        <div class="hero-input-row">
+          <input id="planQuery" type="text"
+                 placeholder="例：宠物毛多家里怎么清理">
+          <button class="btn btn-primary" id="planBtn">生成完整方案</button>
+        </div>
+
+        <div class="hero-examples">
+          <span>试试：</span>
+          <button class="chip" data-plan-example="宠物毛多家里怎么清理">宠物毛清洁</button>
+          <button class="chip" data-plan-example="无线吸尘器哪个牌子好">吸尘器怎么选</button>
+          <button class="chip" data-plan-example="有娃家庭除螨仪推荐">有娃除螨</button>
+        </div>
+
+        <details class="hero-more">
+          <summary>有具体商品？填进来筛得更准（选填）</summary>
+          <div class="field">
+            <label>商品清单 <span class="hint">每行一个，建议包含：名称 价格 月销 佣金率</span></label>
+            <textarea id="planProducts" class="code" style="min-height:82px;"
+              placeholder="戴森V15 ¥4299 月销3200 佣金12%
+石头H7,2699,8900,18
+小米米家2 | 899 | 21000件 | 8%"></textarea>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label>目标人群</label>
+              <input id="planAudience" type="text" value="有猫家庭">
+            </div>
+            <div class="field">
+              <label>价格区间</label>
+              <input id="planBudget" type="text" value="500-3500">
+            </div>
+            <div class="field">
+              <label>最低佣金 %</label>
+              <input id="planRate" type="number" value="10" min="0" max="100">
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div id="planResult"></div>
+    </section>
+
     <!-- ========== 搜索词分析 ========== -->
     <section id="page-intent" class="page hidden">
       <div class="page-head">
-        <h2>搜索词分析</h2>
-        <p>贴一批搜索词，看哪些是真想买的人搜的，该从什么角度写内容。</p>
+        <h2>选题值不值得写</h2>
+        <p>输入一个搜索词，AI 判断搜它的人离下单有多近，并说明判断依据。</p>
       </div>
 
       <div class="card">
@@ -67,8 +121,8 @@
     <!-- ========== 热品趋势 ========== -->
     <section id="page-hot" class="page hidden">
       <div class="page-head">
-        <h2>热品趋势</h2>
-        <p>输入一个品类种子词，抓取近期电商搜索热需求；也可以手动给商品清单打分。</p>
+        <h2>挑出能卖的商品</h2>
+        <p>给一批商品，按销量、佣金、价格带、合规四项打分，并说明每个分数怎么来的。</p>
       </div>
 
       <div class="row">
@@ -107,8 +161,8 @@
     <!-- ========== 选品决策 ========== -->
     <section id="page-select" class="page hidden">
       <div class="page-head">
-        <h2>选品决策</h2>
-        <p>结合搜索需求和商品供给，算出该带哪几个、排第几、为什么。</p>
+        <h2>定带货组合</h2>
+        <p>结合搜索需求和商品供给，算出该带哪几个、谁是主推、谁负责引流。</p>
       </div>
 
       <div class="card">
