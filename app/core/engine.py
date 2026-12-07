@@ -254,11 +254,15 @@ def parse_hot_products(raw_text):
         m = (re.search(r"[¥￥]\s*(\d+(?:\.\d+)?)", line)
              or re.search(r"(?:价格|售价)\s*[:：]?\s*(\d+(?:\.\d+)?)", line)
              or re.search(r"(\d+(?:\.\d+)?)\s*(?:元|块)", line))
-        if m:
-            price = float(m.group(1))
-        elif structured and len(cols) > 1:
+        if structured and len(cols) > 1:
+            # 有明确分列时，只从第 2 列取价格。
+            # 否则「小米米家2,899,12,21000」会把商品名里的型号数字 2 当成价格。
             pm = re.search(r"(\d+(?:\.\d+)?)", cols[1])
             price = float(pm.group(1)) if pm else 0.0
+            if price == 0.0 and m:
+                price = float(m.group(1))
+        elif m:
+            price = float(m.group(1))
         else:
             # 兜底：取「空格分隔后不是型号」的那个数字。
             # 优先挑 3 位以上（真实价格通常 ≥100），没有再用第一个
@@ -266,37 +270,37 @@ def parse_hot_products(raw_text):
             price = big[0] if big else (float(nums[0]) if nums else 0.0)
 
         # ---------- 佣金率 ----------
-        # 必须带 %：18% / 0.18% / 18
-        m = re.search(r"佣金(?:率)?\s*[:：]?\s*(\d+(?:\.\d+)?)\s*%", line)
-        if m:
-            rate = float(m.group(1)) / 100
-        else:
-            # 「佣金18」或「佣金 0.18」（无 % 号）
-            m = re.search(r"佣金(?:率)?\s*[:：]?\s*(\d*\.?\d+)", line)
-            if m:
-                v = float(m.group(1))
+        # 结构化行列序：名称, 价格, 销量, 佣金
+        # 优先按第 4 列取，避免整行正则误命中商品名里的数字（如「小米米家2」的 2）
+        if structured and len(cols) >= 4:
+            rm = re.search(r"(\d+(?:\.\d+)?)", cols[3])
+            if rm:
+                v = float(rm.group(1))
                 rate = v if v <= 1 else v / 100
             else:
-                allp = re.findall(r"(\d+(?:\.\d+)?)\s*%", line)
-                if allp:
-                    rate = float(allp[-1]) / 100
-                elif structured and len(cols) >= 4:
-                    rm = re.search(r"(\d+(?:\.\d+)?)", cols[-1])
-                    v = float(rm.group(1)) if rm else 15.0
+                rate = 0.15
+        else:
+            # 必须带 %：18% / 0.18% / 18
+            m = re.search(r"佣金(?:率)?\s*[:：]?\s*(\d+(?:\.\d+)?)\s*%", line)
+            if m:
+                rate = float(m.group(1)) / 100
+            else:
+                # 「佣金18」或「佣金 0.18」（无 % 号）
+                m = re.search(r"佣金(?:率)?\s*[:：]?\s*(\d*\.?\d+)", line)
+                if m:
+                    v = float(m.group(1))
                     rate = v if v <= 1 else v / 100
                 else:
-                    rate = 0.15
+                    allp = re.findall(r"(\d+(?:\.\d+)?)\s*%", line)
+                    rate = float(allp[-1]) / 100 if allp else 0.15
 
         # 统一修正：>1 说明写成了 18 这种形式
         if rate > 1:
             rate = rate / 100
 
         # ---------- 销量 ----------
-        m = (re.search(r"(?:月销|销量|已售|付款)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(万)?", line)
-             or re.search(r"(\d+(?:\.\d+)?)\s*(万)?\s*(?:件|单)", line))
-        if m:
-            sales = float(m.group(1)) * (10000 if m.group(2) else 1)
-        elif structured and len(cols) >= 3:
+        # 结构化行列序：名称, 价格, 销量, 佣金 → 销量取第 3 列
+        if structured and len(cols) >= 3:
             sm = re.search(r"(\d+(?:\.\d+)?)\s*(万)?", cols[2])
             if sm:
                 sales = float(sm.group(1)) * (10000 if sm.group(2) else 1)
@@ -304,11 +308,16 @@ def parse_hot_products(raw_text):
                 # 没写销量：留 0，不要拿价格顶上
                 sales = 0.0
         else:
-            # 自然语言行里没写「月销/销量/已售/件/单」。
-            # 但像「扫地机器人 3499 4100 20%」这种裸空格格式，扣掉价格后
-            # 剩下的第一个大数就是销量。排除紧贴字母的型号数字。
-            rest = [float(n) for n in nums if float(n) != price and float(n) >= 100]
-            sales = rest[0] if rest else 0.0
+            m = (re.search(r"(?:月销|销量|已售|付款)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(万)?", line)
+                 or re.search(r"(\d+(?:\.\d+)?)\s*(万)?\s*(?:件|单)", line))
+            if m:
+                sales = float(m.group(1)) * (10000 if m.group(2) else 1)
+            else:
+                # 自然语言行里没写「月销/销量/已售/件/单」。
+                # 但像「扫地机器人 3499 4100 20%」这种裸空格格式，扣掉价格后
+                # 剩下的第一个大数就是销量。排除紧贴字母的型号数字。
+                rest = [float(n) for n in nums if float(n) != price and float(n) >= 100]
+                sales = rest[0] if rest else 0.0
 
         # 价格兜底：若价格明显小于销量且存在更大的合理数字，说明取错了
         if price and sales and price < sales * 0.01 and price < 100:
