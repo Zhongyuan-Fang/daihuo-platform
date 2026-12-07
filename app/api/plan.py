@@ -299,8 +299,7 @@ def price_of(r: dict) -> float:
 
 def _recommendation(top: dict, selected: list[dict]) -> str:
     if not selected:
-        return (f"这个选题值得写（{top.get('verdict', '')}），"
-                f"但还缺可带的商品，先补商品清单。")
+        return "选题意向很强，但还没填商品清单。把候选商品贴进来，就能继续挑品、组货、出稿。"
     main = selected[0]
     return (f"先写「{main['name']}」的测评，角度用"
             f"「{top.get('angle') or '场景解决方案'}」，"

@@ -60,4 +60,20 @@ def health() -> dict:
 
 # ---- 网页静态资源 ----
 # 必须放在最后，否则会拦截上面的 /api 路由
-app.mount("/", StaticFiles(directory=BASE_DIR / "web" / "static", html=True), name="web")
+class NoCacheStatic(StaticFiles):
+    """静态文件禁用浏览器缓存。
+
+    为什么需要：改了 html/js 重新部署后，浏览器会继续用本地缓存的老文件，
+    表现就是"代码明明更新了，打开还是旧界面"。开发阶段频繁改前端，
+    每次都让人手动清缓存不现实，直接在响应头里禁掉。
+    """
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        resp.headers["Pragma"] = "no-cache"
+        resp.headers["Expires"] = "0"
+        return resp
+
+
+app.mount("/", NoCacheStatic(directory=BASE_DIR / "web" / "static", html=True), name="web")
