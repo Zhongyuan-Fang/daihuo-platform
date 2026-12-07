@@ -12,7 +12,10 @@ services:
     plan: free
     region: singapore          # 新加坡，国内访问相对快
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # 启动前先建表 + 灌演示数据。
+    # 免费版每次重启数据库都是空的，不灌的话第一次打开「我的数据」是白板。
+    # 用 || true 兜底：灌数据失败不能阻止服务起来。
+    startCommand: python seed_demo.py || true; uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     autoDeploy: true           # 以后往 main 推代码会自动重新上线
     envVars:
